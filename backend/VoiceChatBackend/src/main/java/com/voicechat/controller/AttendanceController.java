@@ -36,7 +36,6 @@ public class AttendanceController {
         return ResponseEntity.ok(list);
     }
 
-    // Zapis wejścia do kanału
     @PostMapping("/attendance/join")
     public ResponseEntity<?> join(@RequestBody Map<String, Object> body, Authentication auth) {
         String roomId    = (String) body.get("roomId");
@@ -46,7 +45,6 @@ public class AttendanceController {
         return ResponseEntity.ok(Map.of("status", "ok"));
     }
 
-    // Zapis wyjścia z kanału
     @PostMapping("/attendance/leave")
     public ResponseEntity<?> leave(@RequestBody Map<String, String> body, Authentication auth) {
         attendanceService.recordLeave(auth.getName(), body.get("roomId"));

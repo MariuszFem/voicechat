@@ -22,7 +22,6 @@ public class SecurityConfig {
         this.jwtFilter = jwtFilter;
     }
 
-    // ROZWIĄZANIE: Dodajemy brakujący komponent, którego szuka AuthService
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
@@ -35,24 +34,18 @@ public class SecurityConfig {
                 .cors(cors -> cors.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
-                        // Endpointy całkowicie publiczne
+                        // Public auth endpoints
                         .requestMatchers("/api/auth/**").permitAll()
-                        .requestMatchers("/", "/index.html", "/static/**", "/style.css", "/app.js", "/favicon.ico").permitAll()
-
-                        // Endpoint WebSocket (autoryzacja tokenu wewnątrz interceptora)
+                        // All static frontend assets — React build outputs hashed filenames
+                        .requestMatchers("/", "/index.html", "/favicon.svg", "/vite.svg", "/icons.svg").permitAll()
+                        .requestMatchers("/assets/**").permitAll()
+                        // WebSocket
                         .requestMatchers("/ws/**").permitAll()
-
-                        // Pełny dostęp dla zalogowanych do zarządzania pokojami
+                        // Protected API
                         .requestMatchers("/api/rooms/**").authenticated()
-
-                        // Czat: historia kanałów i DM
                         .requestMatchers("/api/channels/**").authenticated()
                         .requestMatchers("/api/dm/**").authenticated()
-
-                        // Lista użytkowników
                         .requestMatchers("/api/users/**").authenticated()
-
-                        // Wszelkie inne zapytania
                         .anyRequest().authenticated()
                 )
                 .addFilterBefore(jwtFilter, UsernamePasswordAuthenticationFilter.class);

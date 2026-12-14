@@ -17,10 +17,8 @@ public class StoredMessage {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    /** Dla wiadomości kanałowych: ID kanału; dla DM: null */
     private Long channelId;
 
-    /** Dla prywatnych wiadomości: "dm:{user1}:{user2}" (posortowane); dla kanałów: null */
     private String dmConversationKey;
 
     @Column(nullable = false)
@@ -33,7 +31,6 @@ public class StoredMessage {
 
     public StoredMessage() {}
 
-    /** Konstruktor dla wiadomości kanałowej */
     public StoredMessage(Long channelId, String sender, String content) {
         this.channelId = channelId;
         this.sender = sender;
@@ -41,7 +38,6 @@ public class StoredMessage {
         this.sentAt = LocalDateTime.now();
     }
 
-    /** Konstruktor dla wiadomości prywatnej (DM) */
     public StoredMessage(String dmConversationKey, String sender, String content) {
         this.dmConversationKey = dmConversationKey;
         this.sender = sender;

@@ -27,6 +27,9 @@ public class Room {
 
     private String ownerUsername;
 
+    @Column(nullable = false)
+    private String roomType = "LECTURE"; // LECTURE or EXAM
+
     private LocalDateTime createdAt = LocalDateTime.now();
 
     @OneToMany(mappedBy = "room", cascade = CascadeType.ALL, orphanRemoval = true)
@@ -55,6 +58,8 @@ public class Room {
     public void setDescription(String description) { this.description = description; }
     public String getOwnerUsername() { return ownerUsername; }
     public LocalDateTime getCreatedAt() { return createdAt; }
+    public String getRoomType() { return roomType; }
+    public void setRoomType(String roomType) { this.roomType = roomType; }
 
     @JsonIgnore
     public List<Channel> getChannels() { return channels; }

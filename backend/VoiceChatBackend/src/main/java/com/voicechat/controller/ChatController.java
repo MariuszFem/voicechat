@@ -79,16 +79,12 @@ public class ChatController {
         String convKey = buildConversationKey(senderName, targetUser);
         messageRepository.save(new StoredMessage(convKey, senderName, message.getContent()));
 
-        // Wysyłamy do obu uczestników na ich prywatne tematy
         messagingTemplate.convertAndSend("/topic/dm/" + senderName, message);
         if (!targetUser.equals(senderName)) {
             messagingTemplate.convertAndSend("/topic/dm/" + targetUser, message);
         }
     }
 
-    // ----------------------------------------------------------------
-    // REST: historia wiadomości kanału
-    // ----------------------------------------------------------------
 
     @GetMapping("/channels/{channelId}/messages")
     public ResponseEntity<List<Map<String, String>>> getChannelHistory(
@@ -131,11 +127,6 @@ public class ChatController {
         return ResponseEntity.ok(result);
     }
 
-    // ----------------------------------------------------------------
-    // Pomocnicze
-    // ----------------------------------------------------------------
-
-    /** Tworzy unikalny klucz konwersacji niezależny od kolejności uczestników */
     private static String buildConversationKey(String user1, String user2) {
         return "dm:" + (user1.compareTo(user2) <= 0
                 ? user1 + ":" + user2

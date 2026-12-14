@@ -22,16 +22,22 @@ public class RoomService {
     }
 
     public Room createRoom(String name, String description, String ownerUsername) {
+        return createRoom(name, description, ownerUsername, "LECTURE");
+    }
+
+    public Room createRoom(String name, String description, String ownerUsername, String roomType) {
         String roomId = UUID.randomUUID().toString().substring(0, 8);
         Room room = new Room(roomId, name, description, ownerUsername);
+        room.setRoomType(roomType != null ? roomType : "LECTURE");
         room = roomRepository.save(room);
-        channelRepository.save(new Channel("ogólny", room));
+        Channel defaultChannel = new Channel("ogólny", room);
+        defaultChannel.setType("TEXT");
+        channelRepository.save(defaultChannel);
         return room;
     }
 
-    // backward compat
     public Room createRoom(String name, String ownerUsername) {
-        return createRoom(name, "", ownerUsername);
+        return createRoom(name, "", ownerUsername, "LECTURE");
     }
 
     public Room updateRoom(String roomId, String name, String description, String requesterUsername) {

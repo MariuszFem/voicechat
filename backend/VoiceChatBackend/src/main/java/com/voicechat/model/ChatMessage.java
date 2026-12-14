@@ -5,17 +5,14 @@ import java.time.format.DateTimeFormatter;
 
 public class ChatMessage {
 
-    /** Typy: CHAT, RAISE_HAND, MUTE, KICK, DM, USER_LIST */
     private String type;
 
     private String sender;
     private String content;
     private String roomId;
 
-    /** Tylko dla DM: nazwa użytkownika-odbiorcy */
     private String targetUser;
 
-    /** Timestamp wiadomości (ISO string) */
     private String timestamp;
 
     public ChatMessage() {}

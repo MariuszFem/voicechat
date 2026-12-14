@@ -28,7 +28,6 @@ public class UserController {
         this.passwordEncoder = passwordEncoder;
     }
 
-    /** Lista wszystkich użytkowników (do otwierania DM) — zwraca username i rolę */
     @GetMapping("/all")
     public ResponseEntity<List<Map<String, String>>> listAllUsers(Authentication auth) {
         String me = auth.getName();

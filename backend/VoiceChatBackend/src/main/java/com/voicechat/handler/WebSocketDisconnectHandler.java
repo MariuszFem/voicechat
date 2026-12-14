@@ -32,7 +32,6 @@ public class WebSocketDisconnectHandler {
         String senderId  = (String) sessionAttrs.get("senderId");
 
         if (channelId != null && senderId != null) {
-            // Poinformuj innych uczestników kanału o rozłączeniu
             messagingTemplate.convertAndSend(
                 "/topic/voice/" + channelId,
                 Map.of("type", "leave", "senderId", senderId)

@@ -15,7 +15,6 @@ import io.jsonwebtoken.security.Keys;
 public class JwtUtil {
 
     private static final long EXPIRATION_MS = 86400000; // 24h
-    // Stały klucz - nie zmienia się po restarcie serwera
     private static final String SECRET = "EduConnectVoiceChatSecretKey2026EduConnectVoiceChatSecretKey2026";
     private final SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8));
 

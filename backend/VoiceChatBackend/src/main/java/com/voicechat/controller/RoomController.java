@@ -40,7 +40,8 @@ public class RoomController {
             return ResponseEntity.badRequest().body(Map.of("error", "Podaj nazwę pokoju"));
         }
         String description = body.getOrDefault("description", "");
-        Room room = roomService.createRoom(name, description, auth.getName());
+        String roomType = body.getOrDefault("roomType", "LECTURE");
+        Room room = roomService.createRoom(name, description, auth.getName(), roomType);
         return ResponseEntity.ok(room);
     }
 
@@ -75,14 +76,12 @@ public class RoomController {
     public ResponseEntity<?> createChannel(@PathVariable("roomId") String roomId,
                                            @RequestBody Map<String, String> body) {
         String name = body.get("name");
-        // TUTAJ DODANO: Pobieramy typ z frontendu (domyślnie VOICE, jeśli nie podano)
         String type = body.getOrDefault("type", "VOICE");
 
         if (name == null || name.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Podaj nazwę kanału"));
         }
 
-        // TUTAJ ZMIENIONO: Przekazujemy 'type' do metody serwisu
         return ResponseEntity.ok(roomService.createChannel(roomId, name, type));
     }
 }
