@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useWsStore } from '../../store/wsStore'
 import { useAuthStore } from '../../store/authStore'
 import Avatar from '../common/Avatar'
@@ -7,32 +7,50 @@ export default function ParticipantCard({ participant, webRTC, isExam, myRole })
   const { localStream } = useWsStore()
   const myUsername = useAuthStore((s) => s.username)
   const videoRef = useRef(null)
+  const audioRef = useRef(null)
+  const [expanded, setExpanded] = useState(false)
 
   const isSelf = participant.isSelf || participant.peerId === myUsername
   const stream = isSelf ? localStream : participant.remoteStream
   const hasVideo = stream && stream.getVideoTracks().length > 0 && stream.getVideoTracks()[0].enabled
 
   useEffect(() => {
-    if (videoRef.current && stream) {
-      videoRef.current.srcObject = stream
-    }
-  }, [stream])
+    const el = videoRef.current
+    if (!el || !stream) return
+    el.srcObject = stream
+    el.play().catch(() => {})
+  }, [stream, hasVideo])
+
+  // Dźwięk gra zawsze, także gdy nie ma wideo (sam avatar)
+  useEffect(() => {
+    const el = audioRef.current
+    if (!el || isSelf || !stream) return
+    el.srcObject = stream
+    // iOS Safari może zablokować dźwięk do pierwszego dotknięcia ekranu
+    el.play().catch(() => {
+      const retry = () => el.play().catch(() => {})
+      document.addEventListener('pointerdown', retry, { once: true })
+    })
+  }, [stream, isSelf])
 
   return (
     <div
-      className={`relative bg-gray-800 rounded-xl overflow-hidden ${
-        participant.isHandRaised ? 'hand-raised' : ''
-      }`}
-      style={{ aspectRatio: '16/9' }}
+      className={`bg-gray-800 overflow-hidden ${
+        expanded ? 'fixed inset-0 z-50 bg-black' : 'relative rounded-xl'
+      } ${participant.isHandRaised ? 'hand-raised' : ''}`}
+      style={expanded ? undefined : { aspectRatio: '16/9' }}
+      onClick={() => hasVideo && setExpanded((v) => !v)}
     >
-      {/* Video */}
+      {!isSelf && <audio ref={audioRef} autoPlay />}
+
+      {/* Video (bez dźwięku - gra go element audio wyżej) */}
       {hasVideo ? (
         <video
           ref={videoRef}
           autoPlay
           playsInline
-          muted={isSelf}
-          className="w-full h-full object-cover"
+          muted
+          className={`w-full h-full ${expanded ? 'object-contain' : 'object-cover'}`}
         />
       ) : (
         <div className="w-full h-full flex items-center justify-center bg-gray-700">
@@ -66,6 +84,8 @@ export default function ParticipantCard({ participant, webRTC, isExam, myRole })
           {participant.role === 'TEACHER' && (
             <span className="text-xs">👨‍🏫</span>
           )}
+          {hasVideo && <span className="text-xs">📹</span>}
+          {expanded && <span className="text-xs text-gray-300 ml-auto">dotknij, aby zamknąć</span>}
           {participant.isSharingScreen && (
             <span className="text-xs ml-auto">🖥</span>
           )}

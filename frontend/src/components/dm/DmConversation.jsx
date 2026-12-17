@@ -22,7 +22,8 @@ export default function DmConversation({ otherUser, myUsername, onBack }) {
     // Load history
     getDmHistory(otherUser)
       .then((history) => {
-        history.forEach((msg) => addDmMessage(otherUser, msg))
+        // podmieniamy, a nie dopisujemy - inaczej historia się dubluje
+        useWsStore.setState((s) => ({ dmMessages: { ...s.dmMessages, [otherUser]: history } }))
       })
       .catch(() => {})
 

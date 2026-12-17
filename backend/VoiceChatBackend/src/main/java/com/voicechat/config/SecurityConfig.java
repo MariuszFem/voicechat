@@ -2,12 +2,14 @@ package com.voicechat.config;
 
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 
 import com.voicechat.security.JwtFilter;
@@ -33,11 +35,15 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                // Brak lub wygaśnięcie tokenu = 401, wtedy frontend wylogowuje
+                .exceptionHandling(e -> e.authenticationEntryPoint(
+                        new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(auth -> auth
+                        .requestMatchers("/error").permitAll()
                         // Public auth endpoints
                         .requestMatchers("/api/auth/**").permitAll()
                         // All static frontend assets — React build outputs hashed filenames
-                        .requestMatchers("/", "/index.html", "/favicon.svg", "/vite.svg", "/icons.svg").permitAll()
+                        .requestMatchers("/", "/auth", "/index.html", "/favicon.svg", "/vite.svg", "/icons.svg").permitAll()
                         .requestMatchers("/assets/**").permitAll()
                         // WebSocket
                         .requestMatchers("/ws/**").permitAll()

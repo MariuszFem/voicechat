@@ -31,6 +31,13 @@ public class AttendanceService {
                 });
     }
 
+    public void recordLeaveFromChannel(String username, Long channelId) {
+        List<Attendance> open = attendanceRepository
+                .findByUsernameAndChannelIdAndLeftAtIsNull(username, channelId);
+        open.forEach(a -> a.setLeftAt(LocalDateTime.now()));
+        attendanceRepository.saveAll(open);
+    }
+
     public List<Attendance> getAttendanceForRoom(String roomId) {
         return attendanceRepository.findByRoomId(roomId);
     }

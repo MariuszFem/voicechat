@@ -1,9 +1,11 @@
 package com.voicechat.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.Date;
 
 import javax.crypto.SecretKey;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import io.jsonwebtoken.Claims;
@@ -15,8 +17,14 @@ import io.jsonwebtoken.security.Keys;
 public class JwtUtil {
 
     private static final long EXPIRATION_MS = 86400000; // 24h
-    private static final String SECRET = "EduConnectVoiceChatSecretKey2026EduConnectVoiceChatSecretKey2026";
-    private final SecretKey key = Keys.hmacShaKeyFor(SECRET.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+    private final SecretKey key;
+
+    /** Klucz z JWT_SECRET (min. 32 znaki); bez niego losowy, więc restart wylogowuje wszystkich. */
+    public JwtUtil(@Value("${app.jwt-secret:}") String secret) {
+        this.key = secret.isBlank()
+                ? Jwts.SIG.HS256.key().build()
+                : Keys.hmacShaKeyFor(secret.getBytes(StandardCharsets.UTF_8));
+    }
 
     public String generateToken(String username, String role) {
         return Jwts.builder()
@@ -40,7 +48,7 @@ public class JwtUtil {
         try {
             Jwts.parser().verifyWith(key).build().parseSignedClaims(token);
             return true;
-        } catch (JwtException e) {
+        } catch (JwtException | IllegalArgumentException e) {
             return false;
         }
     }

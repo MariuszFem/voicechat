@@ -73,6 +73,15 @@ mvn package -DskipTests
 
 The resulting JAR at `target\voicechat-backend-1.0.0.jar` now contains the React app. Run it and access everything at **http://localhost:8080**
 
+## Configuration (environment variables)
+
+Set these in the same terminal before starting the backend:
+
+```powershell
+$env:TEACHER_CODE = "your-teacher-code"   # required to register a TEACHER account
+$env:JWT_SECRET = "at-least-32-random-characters-here"   # optional; random if unset
+```
+
 ## Running through ngrok (for remote access)
 
 1. Start the backend on port 8080 (see above)

@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.voicechat.model.Attendance;
 import com.voicechat.service.AttendanceService;
+import com.voicechat.service.RoomService;
 
 @RestController
 @RequestMapping("/api")
@@ -21,15 +22,16 @@ public class AttendanceController {
 
     private final AttendanceService attendanceService;
 
-    public AttendanceController(AttendanceService attendanceService) {
+    private final RoomService roomService;
+
+    public AttendanceController(AttendanceService attendanceService, RoomService roomService) {
         this.attendanceService = attendanceService;
+        this.roomService = roomService;
     }
 
     @GetMapping("/rooms/{roomId}/attendance")
     public ResponseEntity<?> getRoomAttendance(@PathVariable("roomId") String roomId, Authentication auth) {
-        boolean isTeacher = auth.getAuthorities().stream()
-                .anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
-        if (!isTeacher) {
+        if (!roomService.getRoom(roomId).getOwnerUsername().equals(auth.getName())) {
             return ResponseEntity.status(403).body(Map.of("error", "Brak uprawnień"));
         }
         List<Attendance> list = attendanceService.getAttendanceForRoom(roomId);

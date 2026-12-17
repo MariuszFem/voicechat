@@ -26,7 +26,8 @@ public class AuthController {
             var result = authService.register(
                     body.get("username"),
                     body.get("password"),
-                    body.getOrDefault("role", "STUDENT")
+                    body.getOrDefault("role", "STUDENT"),
+                    body.get("teacherCode")
             );
             return ResponseEntity.ok(Map.of(
                     "token", result.token(),

@@ -1,6 +1,8 @@
 package com.voicechat.controller;
 
 import java.security.Principal;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -90,8 +92,8 @@ public class ChatController {
     public ResponseEntity<List<Map<String, String>>> getChannelHistory(
             @PathVariable Long channelId) {
 
-        List<Map<String, String>> result = messageRepository
-                .findTop100ByChannelIdOrderBySentAtAsc(channelId)
+        List<Map<String, String>> result = oldestFirst(messageRepository
+                .findTop100ByChannelIdOrderBySentAtDesc(channelId))
                 .stream()
                 .map(m -> Map.of(
                         "sender", m.getSender(),
@@ -112,8 +114,8 @@ public class ChatController {
         String me = auth.getName();
         String convKey = buildConversationKey(me, otherUser);
 
-        List<Map<String, String>> result = messageRepository
-                .findTop100ByDmConversationKeyOrderBySentAtAsc(convKey)
+        List<Map<String, String>> result = oldestFirst(messageRepository
+                .findTop100ByDmConversationKeyOrderBySentAtDesc(convKey))
                 .stream()
                 .map(m -> Map.of(
                         "sender", m.getSender(),
@@ -125,6 +127,13 @@ public class ChatController {
                 .collect(Collectors.toList());
 
         return ResponseEntity.ok(result);
+    }
+
+    /** Baza zwraca 100 najnowszych, a czat wyświetla je od najstarszej. */
+    private static List<StoredMessage> oldestFirst(List<StoredMessage> newestFirst) {
+        List<StoredMessage> copy = new ArrayList<>(newestFirst);
+        Collections.reverse(copy);
+        return copy;
     }
 
     private static String buildConversationKey(String user1, String user2) {

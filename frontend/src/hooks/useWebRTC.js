@@ -32,6 +32,7 @@ export function useWebRTC(sendSignalFn) {
   const channelIdRef  = useRef(null)
   const roomTypeRef   = useRef(null)
   const sendFnRef     = useRef(sendSignalFn)
+  const screenSendersRef = useRef({}) // peerId -> RTCRtpSender[] (ścieżki ekranu)
   sendFnRef.current = sendSignalFn
 
   // ── helpers ──────────────────────────────────────────────────────────────
@@ -67,10 +68,29 @@ export function useWebRTC(sendSignalFn) {
     const pc = new RTCPeerConnection(rtcConfig)
     pcsRef.current[peerId] = pc
 
+    screenSendersRef.current[peerId] = []
+
     // Add local tracks
     const localStream = store().localStream
     if (localStream) {
       localStream.getTracks().forEach(t => pc.addTrack(t, localStream))
+    }
+    // Jeśli właśnie udostępniamy ekran, nowy uczestnik też go dostaje
+    const screen = store().screenStream
+    if (screen) {
+      screenSendersRef.current[peerId] = screen.getTracks().map(t => pc.addTrack(t, screen))
+    }
+
+    // Pierwsza negocjacja idzie ręcznie (join/offer/answer). Każda kolejna zmiana
+    // (ekran, kamera, restart ICE) wywołuje to zdarzenie i wymaga nowej oferty.
+    pc.negotiationEnabled = false
+    pc.onnegotiationneeded = async () => {
+      if (!pc.negotiationEnabled || pc.signalingState !== 'stable') return
+      try {
+        await pc.setLocalDescription(await pc.createOffer())
+        await applyBitrateConstraint(pc)
+        emit({ type: 'offer', from: myUsername(), to: peerId, sdp: pc.localDescription, role: myRole() })
+      } catch (_) {}
     }
 
     pc.onicecandidate = (e) => {
@@ -86,10 +106,15 @@ export function useWebRTC(sendSignalFn) {
     pc.ontrack = (e) => {
       const stream = e.streams[0]
       if (!stream) return
+      const isAudio = e.track.kind === 'audio'
       useWsStore.setState((s) => ({
-        participants: s.participants.map(p =>
-          p.peerId === peerId ? { ...p, remoteStream: stream } : p
-        ),
+        participants: s.participants.map(p => {
+          if (p.peerId !== peerId) return p
+          const next = { ...p, streams: { ...(p.streams || {}), [stream.id]: stream } }
+          if (stream.id === p.screenStreamId) next.screenStream = stream   // ekran
+          else if (isAudio) next.remoteStream = stream                     // głos + kamera
+          return next
+        }),
       }))
     }
 
@@ -125,12 +150,17 @@ export function useWebRTC(sendSignalFn) {
         await pc.setLocalDescription(offer)
         await applyBitrateConstraint(pc)
         emit({ type: 'offer', from: myUsername(), to: peerId, sdp: pc.localDescription, role: myRole() })
+        const { isSharingScreen, screenStream } = store()
+        if (isSharingScreen && screenStream) {
+          emit({ type: 'screen-start', from: myUsername(), role: myRole(), streamId: screenStream.id })
+        }
         break
       }
 
       case 'leave': {
         pcsRef.current[peerId]?.close()
         delete pcsRef.current[peerId]
+        delete screenSendersRef.current[peerId]
         delete earlyIceRef.current[peerId]
         removeParticipant(peerId)
         break
@@ -138,9 +168,19 @@ export function useWebRTC(sendSignalFn) {
 
       case 'offer': {
         if (data.to !== myUsername()) return
-        addParticipant(peerId, data.username || peerId, data.role)
-        const pc = createPc(peerId)
+        let pc = pcsRef.current[peerId]
+        if (pc && pc.remoteDescription && pc.signalingState !== 'closed') {
+          // renegocjacja istniejącego połączenia (np. ktoś włączył ekran)
+          if (pc.signalingState !== 'stable') {
+            if (myUsername() < peerId) return          // obie strony oferują naraz: jedna ustępuje
+            await pc.setLocalDescription({ type: 'rollback' })
+          }
+        } else {
+          addParticipant(peerId, data.username || peerId, data.role)
+          pc = createPc(peerId)
+        }
         await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
+        pc.negotiationEnabled = true
         await flushIce(peerId)
         const answer = await pc.createAnswer()
         await pc.setLocalDescription(answer)
@@ -153,6 +193,7 @@ export function useWebRTC(sendSignalFn) {
         if (data.to !== myUsername()) return
         const pc = pcsRef.current[peerId]
         if (pc?.signalingState === 'have-local-offer') {
+          pc.negotiationEnabled = true
           await pc.setRemoteDescription(new RTCSessionDescription(data.sdp))
           await flushIce(peerId)
         }
@@ -176,14 +217,18 @@ export function useWebRTC(sendSignalFn) {
         // In EXAM rooms students only see teacher's screen
         if (roomType === 'EXAM' && me !== 'TEACHER' && data.role !== 'TEACHER') return
         useWsStore.setState((s) => ({
-          participants: s.participants.map(p => p.peerId === peerId ? { ...p, isSharingScreen: true } : p),
+          participants: s.participants.map(p => p.peerId === peerId ? {
+            ...p, isSharingScreen: true, screenStreamId: data.streamId,
+            screenStream: p.streams?.[data.streamId] || null,
+          } : p),
         }))
         break
       }
 
       case 'screen-stop': {
         useWsStore.setState((s) => ({
-          participants: s.participants.map(p => p.peerId === peerId ? { ...p, isSharingScreen: false } : p),
+          participants: s.participants.map(p => p.peerId === peerId
+            ? { ...p, isSharingScreen: false, screenStreamId: null, screenStream: null } : p),
         }))
         break
       }
@@ -234,6 +279,20 @@ export function useWebRTC(sendSignalFn) {
     emit({ type: 'join', from: myUsername(), username: myUsername(), role: myRole() })
   }, [emit])
 
+  // ── po zerwaniu i wznowieniu WebSocket ─────────────────────────────────────
+
+  const rejoinVoice = useCallback(async () => {
+    const channelId = channelIdRef.current
+    if (!channelId) return
+    Object.values(pcsRef.current).forEach(pc => pc.close())
+    pcsRef.current = {}
+    earlyIceRef.current = {}
+    screenSendersRef.current = {}
+    useWsStore.setState((s) => ({ participants: s.participants.filter(p => p.isSelf) }))
+    try { await joinAttendance(store().currentRoomId, channelId) } catch (_) {}
+    emit({ type: 'join', from: myUsername(), username: myUsername(), role: myRole() })
+  }, [emit])
+
   // ── leave voice ───────────────────────────────────────────────────────────
 
   const leaveVoice = useCallback(async () => {
@@ -242,6 +301,7 @@ export function useWebRTC(sendSignalFn) {
     Object.values(pcsRef.current).forEach(pc => pc.close())
     pcsRef.current = {}
     earlyIceRef.current = {}
+    screenSendersRef.current = {}
 
     const { localStream, screenStream, currentRoomId } = store()
     localStream?.getTracks().forEach(t => t.stop())
@@ -285,8 +345,9 @@ export function useWebRTC(sendSignalFn) {
         const vs = await navigator.mediaDevices.getUserMedia({ video: true })
         const track = vs.getVideoTracks()[0]
         localStream?.addTrack(track)
-        for (const pc of Object.values(pcsRef.current)) {
-          const sender = pc.getSenders().find(s => s.track?.kind === 'video')
+        for (const [peerId, pc] of Object.entries(pcsRef.current)) {
+          const screenSenders = screenSendersRef.current[peerId] || []
+          const sender = pc.getSenders().find(s => s.track?.kind === 'video' && !screenSenders.includes(s))
           sender ? await sender.replaceTrack(track) : pc.addTrack(track, localStream)
         }
       } catch (err) {
@@ -323,13 +384,13 @@ export function useWebRTC(sendSignalFn) {
       useWsStore.getState().setIsSharingScreen(true)
 
       const track = stream.getVideoTracks()[0]
-      for (const pc of Object.values(pcsRef.current)) {
-        const sender = pc.getSenders().find(s => s.track?.kind === 'video')
-        sender ? await sender.replaceTrack(track) : pc.addTrack(track, stream)
-        await applyBitrateConstraint(pc)
+      // Najpierw informacja, który strumień jest ekranem, potem same ścieżki
+      emit({ type: 'screen-start', from: myUsername(), role: myRole(), streamId: stream.id })
+      for (const [peerId, pc] of Object.entries(pcsRef.current)) {
+        const sender = pc.addTrack(track, stream)   // wywoła renegocjację (onnegotiationneeded)
+        screenSendersRef.current[peerId] = [...(screenSendersRef.current[peerId] || []), sender]
       }
       track.onended = () => stopScreenShare()
-      emit({ type: 'screen-start', from: myUsername(), role: myRole() })
     } catch (err) {
       if (err.name !== 'NotAllowedError') {
         useToastStore.getState().show('Błąd udostępniania ekranu: ' + err.message, 'error')
@@ -338,19 +399,19 @@ export function useWebRTC(sendSignalFn) {
   }, [emit])
 
   const stopScreenShare = useCallback(async () => {
-    const { screenStream, localStream } = store()
+    const { screenStream } = store()
     screenStream?.getTracks().forEach(t => t.stop())
     useWsStore.getState().setScreenStream(null)
     useWsStore.getState().setIsSharingScreen(false)
 
-    for (const pc of Object.values(pcsRef.current)) {
-      const sender = pc.getSenders().find(s => s.track?.kind === 'video')
-      if (!sender) continue
-      const videoTrack = localStream?.getVideoTracks()[0] || null
-      videoTrack ? await sender.replaceTrack(videoTrack) : pc.removeTrack(sender)
+    for (const [peerId, pc] of Object.entries(pcsRef.current)) {
+      for (const sender of screenSendersRef.current[peerId] || []) {
+        try { pc.removeTrack(sender) } catch (_) {}
+      }
+      screenSendersRef.current[peerId] = []
     }
     emit({ type: 'screen-stop', from: myUsername() })
   }, [emit])
 
-  return { handleSignal, joinVoice, leaveVoice, toggleMute, toggleCamera, toggleHand, startScreenShare, stopScreenShare }
+  return { handleSignal, joinVoice, rejoinVoice, leaveVoice, toggleMute, toggleCamera, toggleHand, startScreenShare, stopScreenShare }
 }

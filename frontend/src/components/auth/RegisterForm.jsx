@@ -8,6 +8,7 @@ export default function RegisterForm() {
   const [password, setPassword] = useState('')
   const [confirm, setConfirm] = useState('')
   const [role, setRole] = useState('STUDENT')
+  const [teacherCode, setTeacherCode] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
   const setAuth = useAuthStore((s) => s.setAuth)
@@ -30,11 +31,11 @@ export default function RegisterForm() {
     }
     setLoading(true)
     try {
-      const data = await register(username.trim(), password, role)
+      const data = await register(username.trim(), password, role, teacherCode)
       setAuth(data.token, data.username, data.role)
       navigate('/')
     } catch (err) {
-      setError(err.response?.data?.message || 'Błąd rejestracji. Spróbuj ponownie.')
+      setError(err.response?.data?.error || 'Błąd rejestracji. Spróbuj ponownie.')
     } finally {
       setLoading(false)
     }
@@ -112,6 +113,18 @@ export default function RegisterForm() {
           autoComplete="new-password"
         />
       </div>
+      {role === 'TEACHER' && (
+        <div>
+          <label className="block text-sm font-medium text-gray-700 mb-1">Kod wykładowcy</label>
+          <input
+            type="password"
+            value={teacherCode}
+            onChange={(e) => setTeacherCode(e.target.value)}
+            className="w-full border border-gray-300 rounded-lg px-3 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-primary focus:border-transparent"
+            placeholder="Kod od administratora"
+          />
+        </div>
+      )}
       <button
         type="submit"
         disabled={loading}

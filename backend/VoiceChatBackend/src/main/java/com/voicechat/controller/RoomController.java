@@ -35,6 +35,11 @@ public class RoomController {
 
     @PostMapping
     public ResponseEntity<?> createRoom(@RequestBody Map<String, String> body, Authentication auth) {
+        boolean isTeacher = auth.getAuthorities().stream()
+                .anyMatch(a -> a.getAuthority().equals("ROLE_TEACHER"));
+        if (!isTeacher) {
+            return ResponseEntity.status(403).body(Map.of("error", "Tylko wykładowca może tworzyć pokoje"));
+        }
         String name = body.get("name");
         if (name == null || name.isBlank()) {
             return ResponseEntity.badRequest().body(Map.of("error", "Podaj nazwę pokoju"));
@@ -74,7 +79,11 @@ public class RoomController {
 
     @PostMapping("/{roomId}/channels")
     public ResponseEntity<?> createChannel(@PathVariable("roomId") String roomId,
-                                           @RequestBody Map<String, String> body) {
+                                           @RequestBody Map<String, String> body,
+                                           Authentication auth) {
+        if (!roomService.getRoom(roomId).getOwnerUsername().equals(auth.getName())) {
+            return ResponseEntity.status(403).body(Map.of("error", "Tylko właściciel pokoju może dodawać kanały"));
+        }
         String name = body.get("name");
         String type = body.getOrDefault("type", "VOICE");
 

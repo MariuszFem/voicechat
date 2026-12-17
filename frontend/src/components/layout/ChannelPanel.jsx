@@ -22,7 +22,7 @@ export default function ChannelPanel({ onJoinVoice, mobile, fullWidth }) {
 
   const textChannels  = channels.filter(c => c.type === 'TEXT')
   const voiceChannels = channels.filter(c => c.type === 'VOICE')
-  const canManage     = role === 'TEACHER'
+  const canManage     = selectedRoom?.ownerUsername === username
 
   // Width classes
   const widthClass = fullWidth

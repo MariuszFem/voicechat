@@ -1,5 +1,6 @@
 package com.voicechat.security;
 
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
 
@@ -31,8 +32,14 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
         if (accessor != null && StompCommand.SEND.equals(accessor.getCommand())) {
             String dest = accessor.getDestination();
             Map<String, Object> attrs = accessor.getSessionAttributes();
-            if (dest != null && dest.startsWith("/topic/voice/") && attrs != null) {
-                attrs.put("channelId", dest.replace("/topic/voice/", ""));
+            if (dest != null && dest.startsWith("/app/signal/") && attrs != null) {
+                // Po jawnym "leave" nie wysyłamy drugiego przy rozłączeniu
+                if (message.getPayload() instanceof byte[] body
+                        && new String(body, StandardCharsets.UTF_8).contains("\"type\":\"leave\"")) {
+                    attrs.remove("channelId");
+                } else {
+                    attrs.put("channelId", dest.substring("/app/signal/".length()));
+                }
             }
         }
 
@@ -60,12 +67,6 @@ public class WebSocketAuthInterceptor implements ChannelInterceptor {
             );
 
             accessor.setUser(auth);
-
-            String senderId = accessor.getFirstNativeHeader("senderId");
-            Map<String, Object> attrs = accessor.getSessionAttributes();
-            if (senderId != null && attrs != null) {
-                attrs.put("senderId", senderId);
-            }
         }
 
         return message;

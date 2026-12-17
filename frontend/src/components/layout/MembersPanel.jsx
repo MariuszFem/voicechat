@@ -11,7 +11,7 @@ import AttendanceModal from '../modals/AttendanceModal'
 export default function MembersPanel() {
   const { selectedRoom } = useRoomStore()
   const { participants, isInVoice } = useWsStore()
-  const { username: myUsername, role } = useAuthStore()
+  const { username: myUsername } = useAuthStore()
   const [tab, setTab] = useState('members')
   const [attendance, setAttendance] = useState([])
   const [users, setUsers] = useState([])
@@ -88,7 +88,7 @@ export default function MembersPanel() {
                 <p className="text-xs font-semibold text-gray-400 uppercase tracking-wider">
                   Obecni — {attendance.length}
                 </p>
-                {role === 'TEACHER' && (
+                {selectedRoom.ownerUsername === myUsername && (
                   <button
                     className="text-xs text-primary hover:underline"
                     onClick={() => setShowAttendance(true)}

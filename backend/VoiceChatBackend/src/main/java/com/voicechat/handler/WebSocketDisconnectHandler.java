@@ -9,13 +9,19 @@ import org.springframework.messaging.simp.stomp.StompHeaderAccessor;
 import org.springframework.stereotype.Component;
 import org.springframework.web.socket.messaging.SessionDisconnectEvent;
 
+import com.voicechat.service.AttendanceService;
+
 @Component
 public class WebSocketDisconnectHandler {
 
     private final SimpMessagingTemplate messagingTemplate;
 
-    public WebSocketDisconnectHandler(SimpMessagingTemplate messagingTemplate) {
+    private final AttendanceService attendanceService;
+
+    public WebSocketDisconnectHandler(SimpMessagingTemplate messagingTemplate,
+                                      AttendanceService attendanceService) {
         this.messagingTemplate = messagingTemplate;
+        this.attendanceService = attendanceService;
     }
 
     @EventListener
@@ -29,13 +35,17 @@ public class WebSocketDisconnectHandler {
         if (sessionAttrs == null) return;
 
         String channelId = (String) sessionAttrs.get("channelId");
-        String senderId  = (String) sessionAttrs.get("senderId");
 
-        if (channelId != null && senderId != null) {
+        if (channelId != null) {
             messagingTemplate.convertAndSend(
-                "/topic/voice/" + channelId,
-                Map.of("type", "leave", "senderId", senderId)
+                "/topic/signal/" + channelId,
+                Map.of("type", "leave", "from", user.getName())
             );
+            try {
+                attendanceService.recordLeaveFromChannel(user.getName(), Long.valueOf(channelId));
+            } catch (NumberFormatException ignored) {
+                // nieprawidłowy identyfikator kanału
+            }
         }
     }
 }

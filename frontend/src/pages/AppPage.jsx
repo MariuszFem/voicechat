@@ -24,8 +24,12 @@ export default function AppPage() {
   const ws = useWebSocket()
   wsRef.current = ws
 
+  const voiceWs = useWebSocket({ voice: true })
+  const voiceWsRef = useRef(null)
+  voiceWsRef.current = voiceWs
+
   const webRTC = useWebRTC(useCallback((channelId, data) => {
-    wsRef.current?.sendSignal(channelId, data)
+    voiceWsRef.current?.sendSignal(channelId, data)
   }, []))
   rtcRef.current = webRTC
 
@@ -48,11 +52,7 @@ export default function AppPage() {
   useEffect(() => {
     if (!selectedChannel) return
     setMessages([])
-    ws.connect(
-      selectedChannel.id,
-      (msg) => addMessage(msg),
-      (signal) => rtcRef.current?.handleSignal(signal)
-    )
+    ws.connect(selectedChannel.id, (msg) => addMessage(msg))
     return () => ws.disconnect()
   }, [selectedChannel?.id])
 
@@ -60,18 +60,27 @@ export default function AppPage() {
     if (isInVoice) await rtcRef.current?.leaveVoice()
     setSelectedChannel(channel)
     setMobileTab('main')
+    voiceWsRef.current.connect(
+      channel.id,
+      null,
+      (signal) => rtcRef.current?.handleSignal(signal),
+      () => rtcRef.current?.rejoinVoice()
+    )
     await rtcRef.current?.joinVoice(channel.id, selectedRoom?.roomId, selectedRoom?.roomType)
   }, [selectedRoom, setSelectedChannel, isInVoice])
 
   const handleLeaveVoice = useCallback(async () => {
     await rtcRef.current?.leaveVoice()
-    ws.disconnect()
-  }, [])
+    voiceWsRef.current.disconnect()
+    setSelectedChannel(null)
+  }, [setSelectedChannel])
 
-  const props = { webRTC, ws, onJoinVoice: handleJoinVoice, onLeaveVoice: handleLeaveVoice }
+  useEffect(() => () => voiceWsRef.current?.disconnect(), [])
+
+  const props = { webRTC, ws, voiceWs, onJoinVoice: handleJoinVoice, onLeaveVoice: handleLeaveVoice }
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden bg-gray-100">
+    <div className="flex h-dvh w-screen overflow-hidden bg-gray-100">
 
       {/* ── Desktop (≥1024px): all 4 columns ── */}
       <div className="hidden lg:flex w-full h-full">
@@ -85,9 +94,9 @@ export default function AppPage() {
       <div className="flex lg:hidden flex-col w-full h-full">
 
         {/* Content area */}
-        <div className="flex-1 overflow-hidden">
+        <div className="flex-1 min-h-0 overflow-hidden flex flex-col">
           {mobileTab === 'rooms' && (
-            <div className="flex h-full">
+            <div className="flex flex-1 min-h-0">
               <Sidebar {...props} mobile />
               <ChannelPanel {...props} mobile />
             </div>
